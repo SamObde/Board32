@@ -1,6 +1,6 @@
 BOARD32 EVENT2 - OFFICIAL AI PROGRAMMING REFERENCE
 Reference revision: 1.2 (2026-12-06)
-Public location: https://wb32.net/ai/event2.txt
+Public location: https://wb32.net/ai/event2.txt and https://raw.githubusercontent.com/SamObde/Board32/main/ai/event2.txt
 Automation transfer format: Board32.Automations, version 1
 Firmware Event2 storage schema: 2 (different from transfer format version)
 
