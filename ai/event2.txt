@@ -1,5 +1,5 @@
 BOARD32 EVENT2 - OFFICIAL AI PROGRAMMING REFERENCE
-Reference revision: 1.4 (2026-12-08)
+Reference revision: 1.5 (2026-12-08)
 Public location: https://wb32.net/ai/event2.txt and https://raw.githubusercontent.com/SamObde/Board32/main/ai/event2.txt
 Automation transfer format: Board32.Automations, version 1
 Firmware Event2 storage schema: 2 (different from transfer format version)
@@ -59,20 +59,25 @@ without approval. Review and verify wiring, calibration, commissioning and
 independent equipment protection before use. A valid proposal is not proof
 of operational safety. Keep real equipment isolated during testing.
 
-CURRENT WEBSITE LIMITATION: Share > Import from JSON accepts only an empty
-destination and entirely local automation references. Empty means no existing
-Event2 rules or eventui metadata (apart from the normal Event2 transaction
-control rows). A board may have configured incoming/outgoing peers and still
-accept an entirely LOCAL file. It is the REFERENCES in the proposed rules,
-not the existence of peer configuration, that restrict transfer. It commits
-configuration immediately; it is not a preview or draft. Delay Update suppresses a new update notification only;
+CURRENT WEBSITE LIMITATION: Share > Import from JSON (website r11 or newer)
+accepts only an empty destination, local conditions, and local or configured
+outbound actions (p0/p1 UDP, l0/l1 LoRa). Empty means no existing Event2
+rules or eventui metadata (apart from normal Event2 transaction control rows).
+File and Text Entry both use the same validator. Import uses the CURRENT
+board's existing route slots; it never creates, changes or maps peers.
+Verify the intended peer and output before importing. The remote board must
+be identifiable by MAC, accessible to the account, and have a supported PCB
+and enabled destination output. Local virtual masks do not describe remote
+channels. Export supports these same outbound actions. Copy to another board
+still rejects remote actions; incoming remote reading conditions remain
+unsupported for import/export/copy. Import commits immediately; it is not
+a preview or draft. Delay Update suppresses a new update notification only;
 a reboot or already pending request can still download saved configuration.
-For an empty destination with local-only rules and compatible configured
-channels, offer Share > Import from JSON after human review and isolation.
-For existing automation data or rules that actually reference remote peers,
-produce a complete proposed JSON document for review and manual editor
-changes, NOT an importable replacement. Distinguish a previous AI proposal
-from the saved board snapshot: if the previous proposal has not been saved,
+For an empty compatible destination, offer Share > Import from JSON after
+human review and isolation. For existing automation data or remote reading
+conditions, produce a complete proposed JSON document for review and manual
+editor changes, NOT an importable replacement. Distinguish a previous AI
+proposal from the saved board snapshot: if the proposal has not been saved,
 the destination may still be empty. Do not claim a successful import unless
 it actually occurred. Do not tell users to delete active automations to work
 around this limitation. The supplied automationRevision identifies the saved
@@ -302,9 +307,14 @@ receiver reboot the virtual DO starts OFF; the sender may need to reassert the
 desired state. Do not promise a communications-loss watchdog or fail-safe OFF
 unless an actual supported mechanism is configured and verified.
 
-The current portable importer rejects remote sources and actions. Remote
-syntax is documented for understanding saved configurations and manual editor
-changes, not as a promise of portable import support.
+The importer accepts local conditions and outbound actions on the current
+board when its saved route and target channel are verifiable. For example,
+{"to":"p0","out":12,"on":1,"off":0} commands output 13 (index 12) on the
+peer configured in UDP slot p0. The peer's own channel settings must enable
+that output; the sending board's virtualOutputs mask need not contain bit 12.
+Remote reading conditions (p=0..7) and direct peer-dependent copies to another
+board remain unsupported. Transfer v1 contains no peer identity binding;
+never assume that p0 on a different board identifies the same peer.
 
 6. COMPLETE JSON TRANSFER FORMAT (VERSION 1)
 
@@ -399,7 +409,8 @@ Use actual configured ranges and avoid precision beyond the firmware float.
 
 Action keys: event2/rNNN.a0 through event2/rNNN.a3.
 Output action object: {"to":"local","out":0,"on":1,"off":0}
-  to = "local" or configured "p0", "p1", "l0", "l1" (remote not portable)
+  to = "local" or configured "p0", "p1", "l0", "l1" (current board routes;
+       not portable across boards)
   out = zero-based enabled output index
   on = integer -1 (No change), 0 (OFF), 1 (ON) when branch selected true
   off = integer -1, 0, 1 for false/ELSE action
@@ -834,10 +845,11 @@ for a checklist approval):
   use one compact row per line. Do not wait for extra approval just to
   provide the file. rows:{} is valid
   context but not a valid empty import. The current importer does NOT merge
-  or replace occupied boards and rejects remote references IN THE RULES.
-  Configured peers alone are not a restriction. For nonempty destinations
-  or remote-reference files supply JSON for manual editor review, not
-  instructions to paste/import or delete active rules. Do not auto-activate equipment.
+  or replace occupied boards. Existing outbound routes may be used for actions
+  on an empty current board; check the actual peer and enabled output, not the
+  local masks. Remote reading conditions remain unsupported. For nonempty
+  destinations or remote-reading files supply JSON for manual editor review,
+  not instructions to paste/import or delete active rules. Do not auto-activate equipment.
 - Server validation and human review remain authoritative. AI cannot verify
   actual hardware, live state or successful import from the supplied prompt.
 
