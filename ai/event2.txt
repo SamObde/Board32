@@ -1,5 +1,5 @@
 BOARD32 EVENT2 - OFFICIAL AI PROGRAMMING REFERENCE
-Reference revision: 1.3 (2026-12-08)
+Reference revision: 1.4 (2026-12-08)
 Public location: https://wb32.net/ai/event2.txt and https://raw.githubusercontent.com/SamObde/Board32/main/ai/event2.txt
 Automation transfer format: Board32.Automations, version 1
 Firmware Event2 storage schema: 2 (different from transfer format version)
@@ -41,7 +41,16 @@ session, immediately provide the full compact JSON inline instead. Do not
 require sign-in or merely promise to generate the file later. If the reference cannot be retrieved, ask the
 user to attach it rather than inventing a schema.
 
-Preserve unrelated rules, IDs, groups, descriptions and valid permissions.
+For a modification, use the supplied saved automation or the latest agreed
+proposal as the starting point, distinguishing proposals from saved settings.
+Preserve existing behavior, thresholds, hysteresis, stable times (db), channel
+assignments, unrelated rules, IDs, groups, descriptions and valid permissions
+unless the requested change requires otherwise. Default values for NEW rules
+are not permission to reset settings on existing rules. In particular, db=100
+is not equivalent to omitting db merely because the evaluator runs about every
+100 ms. If an earlier branch must be inserted, renumber only as necessary to
+preserve priority, update all affected condition/action keys and description
+references, and check permission bindings rather than transferring grants blindly.
 Explicit permission to replace an automation means remove ALL of its primary,
 condition, action and associated presentation/permission rows; do not retain
 it alongside its replacement. Check the complete resulting output writers.
@@ -81,7 +90,14 @@ percentages, interpolation and unit conversions yourself before writing JSON.
 
 All JSON channel indexes are zero-based. Rule IDs are separate from indexes.
 Digital Input 12 or Relay/Output 12 means index 11. Physical AUX 1 is index 16,
-not index 4 or 0. Confirm channel names and labels in the supplied context.
+not index 4 or 0. Use the explicit indexes in the supplied context; names are
+labels and do not determine indexes. DI12 and DO12 both use index 11 but are
+DIFFERENT channels, with independent masks and source types. An external
+output ON/OFF command targets a DO, not a DI. If the customer casually says
+"input" but explicitly identifies a remotely commanded virtual OUTPUT, use
+that output as the enable source (src:"output"). If the intended channel
+really remains ambiguous, ask one focused question. Do not invent a different
+channel or interpret its displayed number as a zero-based index.
 
 PCB   Physical DI indexes   Relay indexes   AUX indexes   Flow indexes
 2/3   0-3                   0-1             none          0-1
@@ -276,6 +292,15 @@ The prompt's incomingOutputRequests is a limited summary of identifiable,
 authorized saved rules that can target this board. Other controllers, IP-only
 routes, direct commands, unknown peers and physical wiring may be missing.
 Do not assume an empty list proves there are no external writers.
+An externally commanded virtual DO on this board is a LOCAL output-state
+condition: src:"output", ch:its local zero-based index, no p field. The
+sending board owns the remote action and route; do not add a remote source or
+action to the receiving board merely because its local DO was set remotely.
+Loss of a sending board's communication is NOT automatic expiration of a local
+virtual DO. It retains its commanded state until changed or reset. After a
+receiver reboot the virtual DO starts OFF; the sender may need to reassert the
+desired state. Do not promise a communications-loss watchdog or fail-safe OFF
+unless an actual supported mechanism is configured and verified.
 
 The current portable importer rejects remote sources and actions. Remote
 syntax is documented for understanding saved configurations and manual editor
@@ -460,6 +485,32 @@ OFF rule does not override an ON request. Output-state feedback is one pass
 behind; when both outputs can be requested in one pass, design coordinated
 mutually exclusive conditions/actions, and consider external writers. Physical
 interlocks and actual feedback remain necessary for hazardous equipment.
+
+Master enable / inhibit (see Example F): when the same known enable signal
+must gate an entire ordered automation, prefer a single highest-priority
+branch in that SAME group: IF enable is inactive, request the intended
+inactive state of each controlled output. Give that branch a lower rule ID
+than the scanning/normal branches. All later branches can then omit the
+repeated enable condition. This saves shared extra-condition slots, preserves
+continuous enforcement and satisfies the website's static output-owner rule.
+Use this optimization only when its behavior (including UNKNOWN, debounce,
+ELSE, and restart behavior) meets the request. If enable is UNKNOWN, the
+first branch is UNKNOWN and blocks lower branches; this is no request, not
+a guaranteed OFF state. Do not put the inhibit in a separate competing
+independent automation. The four-action limit still applies: if more than
+four controlled outputs need an override, coordinate separate groups owning
+disjoint outputs rather than adding a fifth action or competing OFF writers.
+
+Reserve an externally commanded enable DO as read-only to this automation:
+never write to it, including false/ELSE actions, initialization, reset or
+internal state transitions. If the existing automation already uses that DO
+as a direction/phase bit, move its internal state to a separately approved
+and enabled virtual DO, changing every corresponding read and write. Update
+its metadata and mask, and explain the separate Digital Ports configuration.
+Prefer existing safe output-state feedback to allocating extra virtual state
+when possible, but do not reuse an externally owned control bit as memory.
+For an eight-branch gated Knight Rider sequence, Example F needs 7 extra
+conditions rather than 14 with an enable condition in each scanning branch.
 
 State machines: first consider existing commanded output states as Boolean
 memory. A flashing indicator can read its OWN output and transition to the
@@ -663,6 +714,78 @@ isolated; this indicator is not a safety interlock.
   }
 }
 
+Example F - remotely enabled AUX Knight Rider with master inhibit.
+Requires PCB v5 and enabled AUX indexes 16-19. Enable virtual DO12 (index 11)
+and DO13 (index 12) separately in Digital Ports. Example mask 6144 = 2048 +
+4096; preserve unrelated bits on the actual board. The sending Board32 issues
+ON/OFF commands to DO12 through its already configured UDP or LoRa route.
+This receiving-board example reads DO12 locally and NEVER writes to it.
+DO13 is internal direction memory (OFF=forward, ON=reverse).
+
+The first branch extinguishes all four LEDs when DO12 is OFF. When DO12 is
+ON, the remaining seven branches run, without repeating the enable condition.
+If all LEDs are OFF, initialization starts AUX 1 and resets direction.
+The subsequent branches advance 1,2,3,4,3,2,1 and repeat, with a direction
+reset on return to AUX 1. Turning enable OFF mid-sequence extinguishes all
+LEDs on evaluation; re-enabling restarts at AUX 1. If enable is UNKNOWN,
+priority blocks the scan, but does not force OFF. This example assumes known
+commanded LED states and no competing writers or external LED commands.
+It is not intended to recover arbitrary corrupted/multiple-ON LED states.
+
+This example deliberately uses db=0 (omitted), so it advances about once per
+100 ms evaluation pass. Example D uses configured db=100; those are DIFFERENT
+timing settings. When modifying an existing scan, retain its actual stable
+times unless the customer asks to change them. Counts: 8 branches, 7 extra
+conditions, 20 actions, one group. All false actions are No change (-1);
+there is no ELSE output request. The local-only file contains no peer
+references; normal empty-destination and channel compatibility requirements
+still apply. A disconnected sender does not automatically clear DO12.
+
+{
+  "format": "Board32.Automations",
+  "version": 1,
+  "virtualInputs": "0",
+  "virtualOutputs": "6144",
+  "rows": {
+    "event2/r001": {"en":1,"group":1,"src":"output","ch":11,"op":"inactive"},
+    "event2/r001.a0": {"to":"local","out":16,"on":0,"off":-1},
+    "event2/r001.a1": {"to":"local","out":17,"on":0,"off":-1},
+    "event2/r001.a2": {"to":"local","out":18,"on":0,"off":-1},
+    "event2/r001.a3": {"to":"local","out":19,"on":0,"off":-1},
+    "event2/r002": {"src":"output","ch":16,"op":"inactive","en":1,"logic":"and","group":1},
+    "event2/r002.a0": {"to":"local","out":12,"on":0,"off":-1},
+    "event2/r002.a1": {"to":"local","out":16,"on":1,"off":-1},
+    "event2/r002.c1": {"src":"output","ch":17,"op":"inactive"},
+    "event2/r002.c2": {"src":"output","ch":18,"op":"inactive"},
+    "event2/r002.c3": {"src":"output","ch":19,"op":"inactive"},
+    "event2/r003": {"src":"output","ch":16,"op":"active","en":1,"logic":"and","group":1},
+    "event2/r003.a0": {"to":"local","out":16,"on":0,"off":-1},
+    "event2/r003.a1": {"to":"local","out":17,"on":1,"off":-1},
+    "event2/r004": {"src":"output","ch":17,"op":"active","en":1,"logic":"and","group":1},
+    "event2/r004.a0": {"to":"local","out":17,"on":0,"off":-1},
+    "event2/r004.a1": {"to":"local","out":18,"on":1,"off":-1},
+    "event2/r004.c1": {"src":"output","ch":12,"op":"inactive"},
+    "event2/r005": {"src":"output","ch":18,"op":"active","en":1,"logic":"and","group":1},
+    "event2/r005.a0": {"to":"local","out":18,"on":0,"off":-1},
+    "event2/r005.a1": {"to":"local","out":19,"on":1,"off":-1},
+    "event2/r005.c1": {"src":"output","ch":12,"op":"inactive"},
+    "event2/r006": {"src":"output","ch":19,"op":"active","en":1,"logic":"and","group":1},
+    "event2/r006.a0": {"to":"local","out":19,"on":0,"off":-1},
+    "event2/r006.a1": {"to":"local","out":12,"on":1,"off":-1},
+    "event2/r006.a2": {"to":"local","out":18,"on":1,"off":-1},
+    "event2/r007": {"src":"output","ch":18,"op":"active","en":1,"logic":"and","group":1},
+    "event2/r007.a0": {"to":"local","out":18,"on":0,"off":-1},
+    "event2/r007.a1": {"to":"local","out":17,"on":1,"off":-1},
+    "event2/r007.c1": {"src":"output","ch":12,"op":"active"},
+    "event2/r008": {"src":"output","ch":17,"op":"active","en":1,"logic":"and","group":1},
+    "event2/r008.a0": {"to":"local","out":17,"on":0,"off":-1},
+    "event2/r008.a1": {"to":"local","out":16,"on":1,"off":-1},
+    "event2/r008.a2": {"to":"local","out":12,"on":0,"off":-1},
+    "event2/r008.c1": {"src":"output","ch":12,"op":"active"},
+    "eventui/r001.description": "Knight Rider: scan AUX 1-4 and back while virtual DO12 is ON. When DO12 is OFF all LEDs turn OFF. Virtual DO13 stores direction. Re-enable starts at AUX 1. No configured stable time; one step per evaluation pass under normal conditions."
+  }
+}
+
 9. FINAL VALIDATION CHECKLIST
 
 Before producing JSON, perform these checks yourself (do not ask the user
@@ -671,6 +794,17 @@ for a checklist approval):
   intent. Resolve technical design details yourself. State any assumptions.
 - Compare final rows with the original. Preserve unrelated rows and remove
   every row of explicitly replaced automations, including metadata/grants.
+  For modifications, compare unchanged timing (db), thresholds, hysteresis,
+  channels, groups and permissions against the actual starting JSON. Check
+  every requested removal: e.g. no condition still reads the removed vibration
+  input. Do not just describe the change; verify it in the final rows.
+- Check input versus output types and zero-based indexes. Identify externally
+  owned enable/control outputs and ensure no action writes to them. Verify
+  every AND branch for impossible conditions (e.g. the same digital channel
+  required active AND inactive simultaneously with no differing state/history).
+  With debounce/hysteresis, consider each condition's actual stable state.
+  Consider a highest-priority master inhibit rather than repeating a common
+  enable condition, if doing so preserves the intended behavior.
 - Count actual primary keys rNNN, extra keys rNNN.c1..c7, and action keys
   rNNN.a0..a3 separately. Verify 1-32 primaries for import, <=16 extras total,
   <=7 extras and <=4 actions per branch. Count from JSON, not prose.
@@ -683,6 +817,10 @@ for a checklist approval):
   For feedback sequences trace multiple evaluation passes with prior stable
   states, pending debounce, startup UNKNOWN, rising/falling reset boundaries
   and recovery to normal; checking a static truth table is insufficient.
+  For master-enabled sequences, trace enable OFF at startup, enable ON, a
+  complete cycle, enable OFF at each phase, re-enable, and UNKNOWN enable.
+  Check the intended restart behavior and whether loss of the sender actually
+  clears the local enable (do not assume it does).
   Independently apply the conservative website output-owner check even if
   two branches seem mutually exclusive at runtime.
   Use code or a JSON parser if available; never claim a test was executed if
