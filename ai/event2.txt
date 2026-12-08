@@ -1,5 +1,5 @@
 BOARD32 EVENT2 - OFFICIAL AI PROGRAMMING REFERENCE
-Reference revision: 1.2 (2026-12-06)
+Reference revision: 1.3 (2026-12-08)
 Public location: https://wb32.net/ai/event2.txt and https://raw.githubusercontent.com/SamObde/Board32/main/ai/event2.txt
 Automation transfer format: Board32.Automations, version 1
 Firmware Event2 storage schema: 2 (different from transfer format version)
@@ -34,9 +34,11 @@ asking about it repeatedly. Do not invent safety-critical limits or wiring.
 
 When the request is sufficiently clear, explain the result and produce the
 complete proposed JSON in the SAME response. No additional confirmation is
-needed just to generate a non-deploying proposal. Provide a downloadable JSON
-file when possible, otherwise a complete JSON code block. Do not merely
-promise to generate it later. If the reference cannot be retrieved, ask the
+needed just to generate a non-deploying proposal. Deliver the complete JSON
+as a real downloadable file first, using the naming and formatting rules
+below. If a file cannot be created or downloaded, including in a signed-out
+session, immediately provide the full compact JSON inline instead. Do not
+require sign-in or merely promise to generate the file later. If the reference cannot be retrieved, ask the
 user to attach it rather than inventing a schema.
 
 Preserve unrelated rules, IDs, groups, descriptions and valid permissions.
@@ -281,6 +283,49 @@ changes, not as a promise of portable import support.
 
 6. COMPLETE JSON TRANSFER FORMAT (VERSION 1)
 
+FILE DELIVERY AND NAMING
+
+Create an actual UTF-8 .json attachment using the assistant's available file
+creation/attachment capability. Give the customer a working download link
+or attachment. Do not fabricate URLs, paths, or claim a file was created if
+it was not. Do not use a data URI, a fake sandbox link, or a link to a third
+party service as a substitute for a real attachment. Keep the explanation
+outside the file. If the environment cannot provide files, or the customer
+reports that the download fails or needs sign-in, provide the entire JSON
+in a single fenced JSON code block, with the filename stated outside it.
+Do not omit unchanged rows, use ellipses, or ask the customer to sign in.
+
+Use Board32-<MAC>-<YYYYMMDD-HHMMSS>Z.json, with 12 uppercase hexadecimal MAC
+characters (no colons or hyphens within the MAC) and UTC date/time. For example:
+  Board32-A1B2C3D4E5F6-20261208-152300Z.json
+The generated prompt supplies a suggested filename with the actual local
+board MAC and prompt creation timestamp in UTC. Use that filename as given;
+if it is missing, use board.macAddress and the actual current UTC date/time
+if available. If no MAC or time is supplied or available, use UnknownMAC or
+UnknownTime respectively; never guess the identity or time. Filename-only
+information is not part of the transfer JSON. Do not add MAC, timestamps or
+filename fields to the document. Do not name a file after a remote peer.
+
+COMPACT READABLE FORMATTING (applies equally to attachment and inline JSON)
+
+Keep each top-level field on its own line. Under rows, put each complete row
+on ONE line: primary rule/branch, extra condition, action, and presentation
+or permission row. No pretty-printing individual row objects, and do not
+minify the whole document onto one line. Keep all rows belonging to a branch
+near each other. The following illustrates layout only, with two actions:
+
+{
+  "format": "Board32.Automations",
+  "version": 1,
+  "virtualInputs": "0",
+  "virtualOutputs": "0",
+  "rows": {
+    "event2/r001": {"en":1,"src":"analog","ch":0,"op":"ge","v":100},
+    "event2/r001.a0": {"to":"local","out":0,"on":1,"off":0},
+    "event2/r001.a1": {"to":"local","out":1,"on":1,"off":0}
+  }
+}
+
 A single UTF-8 JSON object with exactly these top-level fields:
   format: string "Board32.Automations"
   version: integer 1
@@ -302,7 +347,8 @@ Do not add peer or board settings to rows. Do not include automationRevision,
 contextVersion, comments, Markdown fences, or explanatory text in the file.
 Current import size limit: 524288 bytes; max 512 row entries. Each serialized
 compact event2 rule/condition/action value must be <=128 characters (ASCII
-fields); outer file may be pretty printed. Do not use duplicate JSON keys.
+fields); format the outer file with one compact row per line as above.
+Do not use duplicate JSON keys.
 The firmware config transaction's begin/version/commit records are managed by
 the server, not included in a portable file. Do not include them.
 
@@ -447,13 +493,13 @@ output index 0 is a configured indicator. At >=31 it turns ON; remains ON
 through 28.75, then turns OFF below 28.75. Assumes no other writer and valid
 readings. This example uses direct units, not the arena's quarter-inch scale.
 {
-  "format":"Board32.Automations",
-  "version":1,
-  "virtualInputs":"0",
-  "virtualOutputs":"0",
-  "rows":{
-    "event2/r001":{"en":1,"src":"analog","ch":0,"op":"ge","v":31,"hy":2.25},
-    "event2/r001.a0":{"to":"local","out":0,"on":1,"off":0}
+  "format": "Board32.Automations",
+  "version": 1,
+  "virtualInputs": "0",
+  "virtualOutputs": "0",
+  "rows": {
+    "event2/r001": {"en":1,"src":"analog","ch":0,"op":"ge","v":31,"hy":2.25},
+    "event2/r001.a0": {"to":"local","out":0,"on":1,"off":0}
   }
 }
 
@@ -462,14 +508,14 @@ configured and enabled. Input indexes 0 and 1 are physical and enabled. Both
 asserted for 500 ms individually: virtual output ON; either inactive after its
 500 ms stable time: OFF. Unknown does not automatically cause OFF.
 {
-  "format":"Board32.Automations",
-  "version":1,
-  "virtualInputs":"0",
-  "virtualOutputs":"2048",
-  "rows":{
-    "event2/r001":{"en":1,"src":"input","ch":0,"op":"active","db":500,"logic":"and"},
-    "event2/r001.c1":{"src":"input","ch":1,"op":"active","db":500},
-    "event2/r001.a0":{"to":"local","out":11,"on":1,"off":0}
+  "format": "Board32.Automations",
+  "version": 1,
+  "virtualInputs": "0",
+  "virtualOutputs": "2048",
+  "rows": {
+    "event2/r001": {"en":1,"src":"input","ch":0,"op":"active","db":500,"logic":"and"},
+    "event2/r001.c1": {"src":"input","ch":1,"op":"active","db":500},
+    "event2/r001.a0": {"to":"local","out":11,"on":1,"off":0}
   }
 }
 
@@ -485,79 +531,17 @@ Review real equipment behavior and independent interlocks before using it.
   "virtualInputs": "0",
   "virtualOutputs": "0",
   "rows": {
-    "event2/r001": {
-      "en": 1,
-      "group": 1,
-      "src": "analog",
-      "ch": 0,
-      "op": "lt",
-      "v": 115
-    },
-    "event2/r001.a0": {
-      "to": "local",
-      "out": 1,
-      "on": 0,
-      "off": -1
-    },
-    "event2/r002": {
-      "en": 1,
-      "group": 1,
-      "src": "input",
-      "ch": 0,
-      "op": "active",
-      "logic": "or"
-    },
-    "event2/r002.c1": {
-      "src": "analog",
-      "ch": 0,
-      "op": "ge",
-      "v": 125
-    },
-    "event2/r002.a0": {
-      "to": "local",
-      "out": 1,
-      "on": 1,
-      "off": -1
-    },
-    "event2/r003": {
-      "en": 1,
-      "group": 2,
-      "src": "input",
-      "ch": 0,
-      "op": "active",
-      "logic": "or"
-    },
-    "event2/r003.c1": {
-      "src": "output",
-      "ch": 1,
-      "op": "active"
-    },
-    "event2/r003.c2": {
-      "src": "analog",
-      "ch": 0,
-      "op": "ge",
-      "v": 113
-    },
-    "event2/r003.a0": {
-      "to": "local",
-      "out": 0,
-      "on": 0,
-      "off": -1
-    },
-    "event2/r004": {
-      "en": 1,
-      "group": 2,
-      "src": "analog",
-      "ch": 0,
-      "op": "le",
-      "v": 93
-    },
-    "event2/r004.a0": {
-      "to": "local",
-      "out": 0,
-      "on": 1,
-      "off": -1
-    },
+    "event2/r001": {"en":1,"group":1,"src":"analog","ch":0,"op":"lt","v":115},
+    "event2/r001.a0": {"to":"local","out":1,"on":0,"off":-1},
+    "event2/r002": {"en":1,"group":1,"src":"input","ch":0,"op":"active","logic":"or"},
+    "event2/r002.c1": {"src":"analog","ch":0,"op":"ge","v":125},
+    "event2/r002.a0": {"to":"local","out":1,"on":1,"off":-1},
+    "event2/r003": {"en":1,"group":2,"src":"input","ch":0,"op":"active","logic":"or"},
+    "event2/r003.c1": {"src":"output","ch":1,"op":"active"},
+    "event2/r003.c2": {"src":"analog","ch":0,"op":"ge","v":113},
+    "event2/r003.a0": {"to":"local","out":0,"on":0,"off":-1},
+    "event2/r004": {"en":1,"group":2,"src":"analog","ch":0,"op":"le","v":93},
+    "event2/r004.a0": {"to":"local","out":0,"on":1,"off":-1},
     "eventui/r001.description": "Drain: Closes below {r001.threshold / 4:0.##} in. Otherwise opens in Rain Mode or at {r002.c1.threshold / 4:0.##} in or higher.",
     "eventui/r003.description": "Fill: Stops in Rain Mode, while draining, or at {r003.c2.threshold / 4:0.##} in or higher. Starts at {r004.threshold / 4:0.##} in or lower when allowed."
   }
@@ -575,199 +559,36 @@ not a motor or pump sequencing safety design.
   "virtualInputs": "0",
   "virtualOutputs": "2048",
   "rows": {
-    "event2/r001": {
-      "src": "output",
-      "ch": 16,
-      "op": "inactive",
-      "en": 1,
-      "logic": "and",
-      "group": 1
-    },
-    "event2/r001.c1": {
-      "src": "output",
-      "ch": 17,
-      "op": "inactive"
-    },
-    "event2/r001.c2": {
-      "src": "output",
-      "ch": 18,
-      "op": "inactive"
-    },
-    "event2/r001.c3": {
-      "src": "output",
-      "ch": 19,
-      "op": "inactive"
-    },
-    "event2/r001.a0": {
-      "to": "local",
-      "out": 11,
-      "on": 0,
-      "off": -1
-    },
-    "event2/r001.a1": {
-      "to": "local",
-      "out": 16,
-      "on": 1,
-      "off": -1
-    },
-    "event2/r002": {
-      "src": "output",
-      "ch": 16,
-      "op": "active",
-      "db": 100,
-      "en": 1,
-      "logic": "and",
-      "group": 1
-    },
-    "event2/r002.a0": {
-      "to": "local",
-      "out": 16,
-      "on": 0,
-      "off": -1
-    },
-    "event2/r002.a1": {
-      "to": "local",
-      "out": 11,
-      "on": 0,
-      "off": -1
-    },
-    "event2/r002.a2": {
-      "to": "local",
-      "out": 17,
-      "on": 1,
-      "off": -1
-    },
-    "event2/r003": {
-      "src": "output",
-      "ch": 17,
-      "op": "active",
-      "db": 100,
-      "en": 1,
-      "logic": "and",
-      "group": 1
-    },
-    "event2/r003.c1": {
-      "src": "output",
-      "ch": 11,
-      "op": "inactive"
-    },
-    "event2/r003.a0": {
-      "to": "local",
-      "out": 17,
-      "on": 0,
-      "off": -1
-    },
-    "event2/r003.a1": {
-      "to": "local",
-      "out": 18,
-      "on": 1,
-      "off": -1
-    },
-    "event2/r004": {
-      "src": "output",
-      "ch": 18,
-      "op": "active",
-      "db": 100,
-      "en": 1,
-      "logic": "and",
-      "group": 1
-    },
-    "event2/r004.c1": {
-      "src": "output",
-      "ch": 11,
-      "op": "inactive"
-    },
-    "event2/r004.a0": {
-      "to": "local",
-      "out": 18,
-      "on": 0,
-      "off": -1
-    },
-    "event2/r004.a1": {
-      "to": "local",
-      "out": 19,
-      "on": 1,
-      "off": -1
-    },
-    "event2/r005": {
-      "src": "output",
-      "ch": 19,
-      "op": "active",
-      "db": 100,
-      "en": 1,
-      "logic": "and",
-      "group": 1
-    },
-    "event2/r005.a0": {
-      "to": "local",
-      "out": 19,
-      "on": 0,
-      "off": -1
-    },
-    "event2/r005.a1": {
-      "to": "local",
-      "out": 11,
-      "on": 1,
-      "off": -1
-    },
-    "event2/r005.a2": {
-      "to": "local",
-      "out": 18,
-      "on": 1,
-      "off": -1
-    },
-    "event2/r006": {
-      "src": "output",
-      "ch": 18,
-      "op": "active",
-      "db": 100,
-      "en": 1,
-      "logic": "and",
-      "group": 1
-    },
-    "event2/r006.c1": {
-      "src": "output",
-      "ch": 11,
-      "op": "active"
-    },
-    "event2/r006.a0": {
-      "to": "local",
-      "out": 18,
-      "on": 0,
-      "off": -1
-    },
-    "event2/r006.a1": {
-      "to": "local",
-      "out": 17,
-      "on": 1,
-      "off": -1
-    },
-    "event2/r007": {
-      "src": "output",
-      "ch": 17,
-      "op": "active",
-      "db": 100,
-      "en": 1,
-      "logic": "and",
-      "group": 1
-    },
-    "event2/r007.c1": {
-      "src": "output",
-      "ch": 11,
-      "op": "active"
-    },
-    "event2/r007.a0": {
-      "to": "local",
-      "out": 17,
-      "on": 0,
-      "off": -1
-    },
-    "event2/r007.a1": {
-      "to": "local",
-      "out": 16,
-      "on": 1,
-      "off": -1
-    },
+    "event2/r001": {"src":"output","ch":16,"op":"inactive","en":1,"logic":"and","group":1},
+    "event2/r001.c1": {"src":"output","ch":17,"op":"inactive"},
+    "event2/r001.c2": {"src":"output","ch":18,"op":"inactive"},
+    "event2/r001.c3": {"src":"output","ch":19,"op":"inactive"},
+    "event2/r001.a0": {"to":"local","out":11,"on":0,"off":-1},
+    "event2/r001.a1": {"to":"local","out":16,"on":1,"off":-1},
+    "event2/r002": {"src":"output","ch":16,"op":"active","db":100,"en":1,"logic":"and","group":1},
+    "event2/r002.a0": {"to":"local","out":16,"on":0,"off":-1},
+    "event2/r002.a1": {"to":"local","out":11,"on":0,"off":-1},
+    "event2/r002.a2": {"to":"local","out":17,"on":1,"off":-1},
+    "event2/r003": {"src":"output","ch":17,"op":"active","db":100,"en":1,"logic":"and","group":1},
+    "event2/r003.c1": {"src":"output","ch":11,"op":"inactive"},
+    "event2/r003.a0": {"to":"local","out":17,"on":0,"off":-1},
+    "event2/r003.a1": {"to":"local","out":18,"on":1,"off":-1},
+    "event2/r004": {"src":"output","ch":18,"op":"active","db":100,"en":1,"logic":"and","group":1},
+    "event2/r004.c1": {"src":"output","ch":11,"op":"inactive"},
+    "event2/r004.a0": {"to":"local","out":18,"on":0,"off":-1},
+    "event2/r004.a1": {"to":"local","out":19,"on":1,"off":-1},
+    "event2/r005": {"src":"output","ch":19,"op":"active","db":100,"en":1,"logic":"and","group":1},
+    "event2/r005.a0": {"to":"local","out":19,"on":0,"off":-1},
+    "event2/r005.a1": {"to":"local","out":11,"on":1,"off":-1},
+    "event2/r005.a2": {"to":"local","out":18,"on":1,"off":-1},
+    "event2/r006": {"src":"output","ch":18,"op":"active","db":100,"en":1,"logic":"and","group":1},
+    "event2/r006.c1": {"src":"output","ch":11,"op":"active"},
+    "event2/r006.a0": {"to":"local","out":18,"on":0,"off":-1},
+    "event2/r006.a1": {"to":"local","out":17,"on":1,"off":-1},
+    "event2/r007": {"src":"output","ch":17,"op":"active","db":100,"en":1,"logic":"and","group":1},
+    "event2/r007.c1": {"src":"output","ch":11,"op":"active"},
+    "event2/r007.a0": {"to":"local","out":17,"on":0,"off":-1},
+    "event2/r007.a1": {"to":"local","out":16,"on":1,"off":-1},
     "eventui/r001.description": "AUX LEDs scan back and forth from 1 to 4 and back to 1, using a 100 ms stable time. Virtual DO12 stores the direction."
   }
 }
@@ -806,39 +627,39 @@ phase; do not use mechanical relays for continuous flashing unless suitable
 for the duty cycle. UNKNOWN analog is not a fault command. Test with loads
 isolated; this indicator is not a safety interlock.
 {
-  "format":"Board32.Automations",
-  "version":1,
-  "virtualInputs":"6144",
-  "virtualOutputs":"0",
-  "rows":{
-    "event2/r001":{"en":1,"group":1,"src":"analog","ch":0,"op":"lt","v":20,"hy":4},
-    "event2/r001.c1":{"src":"output","ch":0,"op":"active","db":1000},
-    "event2/r001.a0":{"to":"local","out":0,"on":0,"off":-1},
-    "event2/r001.a1":{"to":"local","out":1,"on":0,"off":-1},
-    "event2/r001.a2":{"to":"local","out":2,"on":0,"off":-1},
-    "event2/r001.a3":{"to":"local","out":3,"on":0,"off":-1},
-    "event2/r002":{"en":1,"group":1,"src":"analog","ch":0,"op":"lt","v":20,"hy":4},
-    "event2/r002.c1":{"src":"output","ch":0,"op":"inactive","db":1000},
-    "event2/r002.a0":{"to":"local","out":0,"on":1,"off":-1},
-    "event2/r002.a1":{"to":"local","out":1,"on":0,"off":-1},
-    "event2/r002.a2":{"to":"local","out":2,"on":0,"off":-1},
-    "event2/r002.a3":{"to":"local","out":3,"on":0,"off":-1},
-    "event2/r003":{"en":1,"group":1,"src":"analog","ch":0,"op":"ge","v":97.5,"hy":1},
-    "event2/r003.a0":{"to":"local","out":0,"on":1,"off":-1},
-    "event2/r003.a1":{"to":"local","out":1,"on":1,"off":-1},
-    "event2/r003.a2":{"to":"local","out":2,"on":1,"off":-1},
-    "event2/r003.a3":{"to":"local","out":3,"on":1,"off":-1},
-    "event2/r004":{"en":1,"group":1,"src":"analog","ch":0,"op":"ge","v":65,"hy":1},
-    "event2/r004.a0":{"to":"local","out":0,"on":1,"off":-1},
-    "event2/r004.a1":{"to":"local","out":1,"on":1,"off":-1},
-    "event2/r004.a2":{"to":"local","out":2,"on":1,"off":-1},
-    "event2/r004.a3":{"to":"local","out":3,"on":0,"off":-1},
-    "event2/r005":{"en":1,"group":1,"src":"analog","ch":0,"op":"ge","v":32.5,"hy":1},
-    "event2/r005.a0":{"to":"local","out":0,"on":1,"off":1},
-    "event2/r005.a1":{"to":"local","out":1,"on":1,"off":0},
-    "event2/r005.a2":{"to":"local","out":2,"on":0,"off":0},
-    "event2/r005.a3":{"to":"local","out":3,"on":0,"off":0},
-    "eventui/r001.description":"Below {r001.threshold / 4:0.##} in, flash Light 1 ({r001.c1.debounce} ms ON, {r002.c1.debounce} ms OFF); return to normal above {(r001.threshold + r001.hysteresis) / 4:0.##} in. Normal: Light 1 ON; add lights 2, 3 and 4 at {r005.threshold / 4:0.##}, {r004.threshold / 4:0.##} and {r003.threshold / 4:0.##} in respectively."
+  "format": "Board32.Automations",
+  "version": 1,
+  "virtualInputs": "6144",
+  "virtualOutputs": "0",
+  "rows": {
+    "event2/r001": {"en":1,"group":1,"src":"analog","ch":0,"op":"lt","v":20,"hy":4},
+    "event2/r001.c1": {"src":"output","ch":0,"op":"active","db":1000},
+    "event2/r001.a0": {"to":"local","out":0,"on":0,"off":-1},
+    "event2/r001.a1": {"to":"local","out":1,"on":0,"off":-1},
+    "event2/r001.a2": {"to":"local","out":2,"on":0,"off":-1},
+    "event2/r001.a3": {"to":"local","out":3,"on":0,"off":-1},
+    "event2/r002": {"en":1,"group":1,"src":"analog","ch":0,"op":"lt","v":20,"hy":4},
+    "event2/r002.c1": {"src":"output","ch":0,"op":"inactive","db":1000},
+    "event2/r002.a0": {"to":"local","out":0,"on":1,"off":-1},
+    "event2/r002.a1": {"to":"local","out":1,"on":0,"off":-1},
+    "event2/r002.a2": {"to":"local","out":2,"on":0,"off":-1},
+    "event2/r002.a3": {"to":"local","out":3,"on":0,"off":-1},
+    "event2/r003": {"en":1,"group":1,"src":"analog","ch":0,"op":"ge","v":97.5,"hy":1},
+    "event2/r003.a0": {"to":"local","out":0,"on":1,"off":-1},
+    "event2/r003.a1": {"to":"local","out":1,"on":1,"off":-1},
+    "event2/r003.a2": {"to":"local","out":2,"on":1,"off":-1},
+    "event2/r003.a3": {"to":"local","out":3,"on":1,"off":-1},
+    "event2/r004": {"en":1,"group":1,"src":"analog","ch":0,"op":"ge","v":65,"hy":1},
+    "event2/r004.a0": {"to":"local","out":0,"on":1,"off":-1},
+    "event2/r004.a1": {"to":"local","out":1,"on":1,"off":-1},
+    "event2/r004.a2": {"to":"local","out":2,"on":1,"off":-1},
+    "event2/r004.a3": {"to":"local","out":3,"on":0,"off":-1},
+    "event2/r005": {"en":1,"group":1,"src":"analog","ch":0,"op":"ge","v":32.5,"hy":1},
+    "event2/r005.a0": {"to":"local","out":0,"on":1,"off":1},
+    "event2/r005.a1": {"to":"local","out":1,"on":1,"off":0},
+    "event2/r005.a2": {"to":"local","out":2,"on":0,"off":0},
+    "event2/r005.a3": {"to":"local","out":3,"on":0,"off":0},
+    "eventui/r001.description": "Below {r001.threshold / 4:0.##} in, flash Light 1 ({r001.c1.debounce} ms ON, {r002.c1.debounce} ms OFF); return to normal above {(r001.threshold + r001.hysteresis) / 4:0.##} in. Normal: Light 1 ON; add lights 2, 3 and 4 at {r005.threshold / 4:0.##}, {r004.threshold / 4:0.##} and {r003.threshold / 4:0.##} in respectively."
   }
 }
 
@@ -870,7 +691,10 @@ for a checklist approval):
   configuration settings. Ensure a new virtual channel is explicitly enabled
   outside the transfer file before attempting import. Report added/changed/removed automations and resource usage.
 - Produce one complete JSON proposal now if the requirements are sufficient.
-  Do not wait for extra approval just to provide the file. rows:{} is valid
+  Use a real downloadable .json attachment with the suggested filename; if
+  unavailable or download fails, supply complete inline JSON. Both must
+  use one compact row per line. Do not wait for extra approval just to
+  provide the file. rows:{} is valid
   context but not a valid empty import. The current importer does NOT merge
   or replace occupied boards and rejects remote references IN THE RULES.
   Configured peers alone are not a restriction. For nonempty destinations
