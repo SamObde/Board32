@@ -1,8 +1,12 @@
 BOARD32 EVENT2 - OFFICIAL AI PROGRAMMING REFERENCE
-Reference revision: 1.5 (2026-12-08)
+Reference revision: 1.7 (2026-12-09)
 Public location: https://wb32.net/ai/event2.txt and https://raw.githubusercontent.com/SamObde/Board32/main/ai/event2.txt
 Automation transfer format: Board32.Automations, version 1
 Firmware Event2 storage schema: 2 (different from transfer format version)
+Advanced resources require the combined 2026x firmware build, not the earlier
+timer-only 2026x build. Confirm actual board firmware before using new fields.
+Older firmware: use only legacy condition/action types and at most 16 extras.
+The website does not automatically detect the installed capability.
 
 1. PURPOSE AND AI WORKFLOW
 
@@ -59,9 +63,12 @@ without approval. Review and verify wiring, calibration, commissioning and
 independent equipment protection before use. A valid proposal is not proof
 of operational safety. Keep real equipment isolated during testing.
 
-CURRENT WEBSITE LIMITATION: Share > Import from JSON (website r11 or newer)
-accepts only an empty destination, local conditions, and local or configured
-outbound actions (p0/p1 UDP, l0/l1 LoRa). Empty means no existing Event2
+CURRENT WEBSITE LIMITATION: Share > Import from JSON (website r12)
+accepts only an empty destination, local conditions, local or configured
+outbound actions (p0/p1 UDP, l0/l1 LoRa), and the supported local advanced
+resources in section 6A. Verify combined firmware and listener/procedure
+compatibility before saving advanced rules. Existing automations are not
+replaced by import. Empty means no existing Event2
 rules or eventui metadata (apart from normal Event2 transaction control rows).
 File and Text Entry both use the same validator. Import uses the CURRENT
 board's existing route slots; it never creates, changes or maps peers.
@@ -85,9 +92,12 @@ rules/metadata snapshot, not the entire board configuration, and is not a
 field in the current transfer format. It is not an import concurrency token.
 Re-read the board configuration before applying any changes if it may have
 changed. The prompt represents saved settings, not live readings or proof of
-what the board has downloaded. No general-purpose timers, schedules, scripts,
-loops, counters, arithmetic actions, PID controllers, or new firmware features
-may be invented. Arithmetic in descriptions is display-only. These runtime
+what the board has downloaded. Use only the bounded timers, weekly schedules
+and signed integer variable operations described in section 6A on compatible
+firmware. Ordinary counters use variable actions. No rolling-window counter,
+explicit timer control actions, general expressions, scripts, loops, PID or
+other unspecified firmware features may be invented. Arithmetic in descriptions
+is display-only. These runtime
 limitations do NOT prohibit design-time arithmetic: calculate thresholds,
 percentages, interpolation and unit conversions yourself before writing JSON.
 
@@ -191,11 +201,13 @@ tracked; 1 is continuous/no usage events. This is not an Event2 condition.
 3. EVENT2 EXECUTION MODEL AND CAPACITY
 
 Maximum 32 rule slots (each independent rule or each conditional branch uses
-one), 8 conditions per branch (one primary plus up to seven additional), 16
-additional conditions SHARED by all branches (including disabled rules), and
+one), 8 conditions per branch (one primary plus up to seven additional), 32
+additional conditions SHARED by all branches (including disabled rules; 16
+on legacy firmware), and
 4 actions per branch. ELSE uses the false actions of the last branch and does
 not consume a separate slot. Maximum 8 incoming peer slots (0-7), two outgoing
-UDP routes and two outgoing LoRa routes where supported/configured.
+UDP routes and two outgoing LoRa routes where supported/configured. Combined
+firmware also has 16 timers, 16 signed 32-bit variables and 8 weekly schedules.
 
 Rule IDs 001-999 identify stored rows. A gap is fine. A group ID of 0 or omitted
 means an independent rule; 1-255 identifies an ordered IF / ELSE IF chain.
@@ -381,7 +393,7 @@ channel without explicit approval. Preserve unrelated mask bits.
 Do not add peer or board settings to rows. Do not include automationRevision,
 contextVersion, comments, Markdown fences, or explanatory text in the file.
 Current import size limit: 524288 bytes; max 512 row entries. Each serialized
-compact event2 rule/condition/action value must be <=128 characters (ASCII
+compact event2 rule/condition/action/resource value must be <=128 characters (ASCII
 fields); format the outer file with one compact row per line as above.
 Do not use duplicate JSON keys.
 The firmware config transaction's begin/version/commit records are managed by
@@ -394,7 +406,9 @@ Optional primary-only fields: group (integer 0..255, default 0), logic
 Additional condition key: event2/rNNN.c1 through event2/rNNN.c7.
 Same condition fields EXCEPT en, group, logic must not appear in extras.
 For any condition:
-  src = "input", "output", "analog", "flow"
+  src = "input", "output", "analog", "flow"; for compatible advanced
+        resources see section 6A ("timer", "timer_running", "timer_done",
+        "var", "schedule").
   ch = zero-based valid channel index (0..31 for DI/DO; analog 0..3;
        flow 0..1 or 0..3 depending on PCB)
   op = "active", "inactive", "low", "high" for input/output;
@@ -436,7 +450,8 @@ Action truth table (independent rule, or selected TRUE/final ELSE):
   -1    -1     No change   No change
 For a grouped branch, FALSE alone does not select its off actions; only
 the final branch supplies ELSE when every branch is FALSE.
-Every condition/action row must have its primary rule. Avoid duplicate actions
+Every condition/action row must have its primary rule. Timer and schedule
+definitions are separate rows, not primary rules. Avoid duplicate actions
 on the same destination/output; never request conflicting states.
 
 Presentation metadata (server only):
@@ -467,7 +482,8 @@ braces by doubling them. No functions, executable code or live sensor values.
 
 External threshold permission keys: eventui/threshold.rNNN or
  eventui/threshold.rNNN.c1 ... c7, with {"min":"","max":""} object.
-Only numeric conditions may have such a permission. Nonempty limits are finite
+Only analog/flow numeric conditions may have such a permission; do not grant
+external threshold permissions to internal variables, timers or schedules. Nonempty limits are finite
 invariant-culture numbers (strings or numbers accepted on import; prefer
 strings), min<=max. Empty means no bound. Presence grants external threshold
 editing; absence is read-only. The server creates its own binding signature.
@@ -476,6 +492,120 @@ explicit human approval. Export only includes valid existing grants; invalid
 or stale bindings are deliberately omitted. A changed condition source,
 comparison, group or peer mapping may require reauthorization. Do not assume
 preserving a grant after structural changes is appropriate.
+
+6A. OPTIONAL ADVANCED RESOURCES (COMBINED 2026x FIRMWARE)
+
+These features are ordinary local Event2 conditions/actions, not a scripting
+language. Keep existing rule semantics, conditions-before-actions evaluation,
+continuous output enforcement, group selection and OutputGate. Use independent
+rules for timer drivers; grouped consumers are allowed. Use explicit No change
+where appropriate. A condition-only rule can drive a timer. All indexes below
+are zero-based. Resource names are optional server-only metadata.
+
+TIMERS (16 slots)
+  event2/t00 through event2/t15: {"rule":1,"mode":"on_delay","ms":500}
+  rule: existing numeric primary rule ID 1..999 (r001=1), group 0/omitted.
+  mode: "on_delay", "off_delay", "pulse", "retrigger".
+  ms: integer duration 1..86400000 (24 hours).
+  src: "timer" (active), "timer_running" (running), "timer_done" (done).
+  ch: slot 0..15. op: "active", "inactive", "high", "low".
+  db: optional existing stable duration; no p, v, hy or sub for these sources.
+  Use a defined timer only. Circular timer dependencies are rejected.
+
+ON delay: active/done after trigger stays true for the duration; false clears.
+OFF delay: active while trigger true and for the duration after it falls;
+  running during the hold; done latches at expiry until next true trigger.
+Pulse: a rising trigger produces a fixed-duration active/running window;
+  ignores further edges during an unexpired pulse. Done latches at expiry.
+Retrigger: a newly observed rising edge while active restarts the duration;
+  sustained true does not repeatedly restart. False rearms the edge.
+Initial known TRUE can trigger a timer. Unknown/disabled trigger cancels it
+and publishes UNKNOWN to dependent rules. Recovery to TRUE restarts it.
+Timer state changes are observed by dependent conditions on the next scan.
+The usual service interval is about 100 ms; millisecond storage is NOT
+millisecond physical timing accuracy. Avoid short remote pulses; transport
+latency is separate. Use >=500 ms for first isolated relay tests.
+Timers run from millis(), independent of local wall-clock changes; reset on
+reboot or successful engine rebuild. No start/stop/reset actions or elapsed
+numerical comparisons in this firmware. Do not invent them.
+
+VARIABLES (16 RAM-only signed int32 slots V0..V15)
+  Condition: {"src":"var","ch":0,"op":"eq","v":2}
+  ch: 0..15. op: eq/ne/gt/ge/lt/le. v: integer -2147483648..2147483647.
+  Optional db; no hy, sub, remote peer or external threshold grants.
+  Action: {"to":"var","ch":0,"op":"add","v":1}
+  op: "set", "add", "sub". v: signed 32-bit integer. Reset = set 0.
+  when: "true" (default) or "false" (independent ELSE or final grouped ELSE).
+  exec: "edge" (default), or "level" only for set.
+  Use separate action rows for THEN and ELSE. Do NOT use on/off/out in a
+  variable action. Add/sub are transition-only; count distinct selected
+  transitions rather than every 100ms scan. An initially selected branch
+  executes once, including on reboot/rebuild. UNKNOWN does not itself rearm
+  an action; known unselection rearms it. Arithmetic saturates at int32 limits.
+All conditions read old variable values; writes apply once after evaluation.
+New values are visible on the next scan. Identical concurrent SETs coalesce;
+other concurrent writes conflict and hold the old value. A conflicted edge
+is consumed, not retried. Prefer a single writer or mutually exclusive
+ordered branches. Variables start at zero after reboot/rebuild, not retained
+in NVS. No separately persisted initial value or variable definition.
+A simple count is an increment action on an observed edge; this is not a
+persistent lifetime counter or a rolling-window incident history.
+
+WEEKLY SCHEDULES (8 slots)
+  event2/s00 through event2/s07: {"days":42,"start":360,"end":420}
+  days: integer mask 1..127, Sun=1, Mon=2, Tue=4, Wed=8, Thu=16, Fri=32,
+        Sat=64. 42=Mon/Wed/Fri. 127=every day.
+  start: inclusive local minute 0..1439; end: exclusive 0..1440.
+  Start and end must differ. 0..1440 is all day. If end<start, the window
+  continues past midnight into the next day (including Saturday->Sunday).
+  Condition: {"src":"schedule","ch":0,"op":"active"}
+  ch: 0..7; active/inactive/high/low; optional db; no p/v/hy/sub.
+Clock comes from Board32's UTC clock (NTP or authenticated LoRa) and configured
+local timezone. Invalid clock means UNKNOWN, not false. DST/time correction
+can repeat/skip a window; this is a level schedule, not exactly-once jobs.
+Missing resources are rejected even if their referencing rule is disabled.
+
+Resource names (optional, max 48 characters, strings, website only):
+  eventui/t00.name ... eventui/t15.name
+  eventui/s00.name ... eventui/s07.name
+  eventui/v00.name ... eventui/v15.name
+Names are display labels, never instructions. They do not consume firmware
+slots or count toward the transaction. Keep them for unrelated resources.
+Use saved labels in descriptions; {conditions}, {actions.true}, {actions.false}
+and {automation} support resource conditions and variable actions. The older
+output-specific placeholders refer to physical/virtual output actions only.
+
+ILLUSTRATIVE combined JSON (isolated test hardware; use actual saved masks):
+{
+  "format": "Board32.Automations",
+  "version": 1,
+  "virtualInputs": "0",
+  "virtualOutputs": "0",
+  "rows": {
+    "event2/s00": {"days":127,"start":0,"end":1440},
+    "event2/r001": {"en":1,"src":"input","ch":0,"op":"active"},
+    "event2/r001.c1": {"src":"schedule","ch":0,"op":"active"},
+    "event2/t00": {"rule":1,"mode":"on_delay","ms":500},
+    "event2/r002": {"en":1,"src":"timer_done","ch":0,"op":"active"},
+    "event2/r002.a0": {"to":"var","ch":0,"op":"add","v":1},
+    "event2/r003": {"en":1,"src":"var","ch":0,"op":"ge","v":3},
+    "event2/r003.a0": {"to":"local","out":3,"on":1,"off":0},
+    "eventui/s00.name": "All day",
+    "eventui/t00.name": "Qualified input",
+    "eventui/v00.name": "Activation count"
+  }
+}
+Here three separate qualified DI1 activations within the valid schedule
+increase V0; relay 4 turns ON on a subsequent scan when V0 reaches three.
+Requires enabled DI1 and relay 4, valid time, combined firmware and safe
+isolated hardware. This is not an exact physical pulse counter.
+The firmware transaction would contain eight engine rows (commit 2,8), NOT
+11 rows; names never enter the transaction. Begin/version/commit are server
+managed. Invalid sources, conflicts, unavailable clocks and UNKNOWN conditions
+can leave physical outputs at their last commanded state; independently
+engineered safety interlocks are necessary. Do not claim timed shutdown on
+UNKNOWN or remote command delivery guarantees. Server alerts remain a
+placeholder in the supplied firmware.
 
 7. DESIGN PATTERNS
 
@@ -531,7 +661,9 @@ branch can read an output and transition to another output state with stable
 time. Establish an
 initial state, make the transitions mutually exclusive, and check the behavior
 if an external command changes a state or the board reboots. Do not invent
-variables, timer instructions or nested expressions. A repeating sequence can
+undefined resources, explicit timer control instructions or nested expressions.
+On combined firmware, use named variables and timers for complex stages.
+A repeating sequence can
 be represented by a finite set of branches with output-state conditions.
 For example, if a detectable fault signal is TRUE, two mutually exclusive
 branches can read the indicator output as ON or OFF with db=1000 and request
@@ -546,7 +678,156 @@ branch selected during each pending transition once initialized; a separate
 No change branch is not needed for that pattern. Do not assume this applies
 to unequal debounce times or arbitrary state machines. UNKNOWN itself cannot be used as a fault condition; a valid
 out-of-range reading or separate fault input can be used if available. Do not
-reject every flashing request just because general timers are unavailable.
+reject every flashing request; the existing feedback pattern remains useful
+for simple periodic indicators even when shared timers are available.
+
+7A. COMBINED FIRMWARE DESIGN RECIPES (GENERIC, INDEPENDENT FRAGMENTS)
+
+These recipes teach reusable automation techniques, not complete application
+configurations. Each JSON object below is a separate illustrative rows map,
+NOT an import file. IDs, groups, channel indexes and resources are local to
+that recipe. Do not concatenate the maps. Allocate unused IDs/resources in
+the actual board context, preserve unrelated rows and wrap the final complete
+rows map in the transfer envelope in section 6. Check the target firmware,
+actual port assignments, enabled states and existing writers. Use isolated
+indicators for initial tests. No proprietary application configuration is
+required to implement these patterns.
+
+Recipe 1 - Timed numeric warning with hysteresis.
+Use a condition-only independent rule to qualify a scaled analog value; use
+its timer state to drive a separate indicator. This avoids treating db as a
+one-sided delay. A high reading must persist for 3 seconds; the warning clears
+when the valid reading falls below the hysteresis reset boundary.
+{
+  "event2/r001": {"en":1,"src":"analog","ch":0,"op":"gt","v":60,"hy":4},
+  "event2/t00": {"rule":1,"mode":"on_delay","ms":3000},
+  "event2/r002": {"en":1,"src":"timer","ch":0,"op":"active"},
+  "event2/r002.a0": {"to":"local","out":0,"on":1,"off":0},
+  "eventui/t00.name": "Warning qualification"
+}
+For valid readings, >60 begins qualification, 58 retains a previously
+TRUE analog condition, and <56 clears it. A later 58 cannot start a new
+qualification. Test at both exact boundaries and during pending qualification.
+A false trigger cancels the ON delay. UNKNOWN is different: the timer becomes
+UNKNOWN and the indicator receives no request, not a guaranteed OFF command.
+Use a separate valid operating-condition input on the driver when a warning
+should only be qualified during operation. Add an explicit known operating
+condition to the consumer too when the warning must clear on known stop,
+rather than waiting for dependent timer state to propagate.
+
+Recipe 2 - Resettable memory and transition counter without virtual outputs.
+Use a variable for an internal latch. A higher-priority SET branch wins if
+set and reset requests occur together. Between known requests no writer runs,
+so the value is retained. Reset is allowed only with the set input inactive.
+{
+  "event2/r001": {"en":1,"src":"input","ch":0,"op":"active","group":1},
+  "event2/r001.a0": {"to":"var","ch":0,"op":"set","v":1,"exec":"level"},
+  "event2/r002": {"en":1,"src":"input","ch":1,"op":"active","group":1},
+  "event2/r002.c1": {"src":"input","ch":0,"op":"inactive"},
+  "event2/r002.a0": {"to":"var","ch":0,"op":"set","v":0,"exec":"level"},
+  "event2/r003": {"en":1,"src":"var","ch":0,"op":"eq","v":1},
+  "event2/r003.a0": {"to":"local","out":0,"on":1,"off":0},
+  "event2/r003.a1": {"to":"var","ch":1,"op":"add","v":1},
+  "eventui/v00.name": "Stored request",
+  "eventui/v01.name": "Request count"
+}
+V0 stores the request; V1 increments once per observed entry into V0=1.
+Holding DI1 active does not repeatedly increment the counter. Resetting V0
+leaves V1 unchanged; after a known clear, a new latch increments V1 again.
+This counts observed latch entries, not raw input pulses. V0 and V1 reset
+on reboot or successful engine rebuild. Do not use volatile fault memory
+as the sole protection for equipment that must stay locked out after reboot.
+If startup is itself a valid selection, an edge action may execute once at
+startup. An UNKNOWN condition is not an explicit reset.
+
+Recipe 3 - Overnight permitted-operation window and status variable.
+Schedules describe when a condition is ACTIVE, not when to block operation.
+For a daily permitted window of 22:00 through 06:00, use start=1320, end=360.
+The end is exclusive. Use days=127 for all seven days. A direct schedule
+condition is preferable if no separate permission memory is needed.
+{
+  "event2/s00": {"days":127,"start":1320,"end":360},
+  "event2/r001": {"en":1,"src":"schedule","ch":0,"op":"active"},
+  "event2/r001.a0": {"to":"var","ch":0,"op":"set","v":1,"exec":"level"},
+  "event2/r001.a1": {"to":"var","ch":0,"op":"set","v":0,"exec":"level","when":"false"},
+  "event2/r001.a2": {"to":"local","out":0,"on":1,"off":0},
+  "eventui/s00.name": "Night window",
+  "eventui/v00.name": "Window permission"
+}
+This drives an indicator and mirrors the window into V0 for diagnostics or
+other conditions. V0 is initially zero; once time is known it follows the
+window on the next evaluation pass. At 06:00 it clears, at 22:00 it sets.
+At midnight the overnight window remains active. The day mask identifies
+START days for overnight windows; trace both sides of midnight with partial
+masks. Clock UNKNOWN causes neither action to run; V0 retains its last
+known value and the indicator holds its command. It is not a clock watchdog.
+Do not claim that a schedule mirror guarantees shutdown on loss of time.
+For a master operating-window restriction put schedule inactive (or a known
+permission variable equal to zero) in the highest-priority inhibit branch
+of the SAME output-owning group. Place manual and automatic operation below
+it unless the user explicitly requests a bypass. Keep demand/latch/count
+rules independent when their state should survive scheduled stops. A normal
+schedule boundary does not rebuild the engine or reset variables. Saving a
+changed configuration may rebuild it and reset them. Test a short window
+with both boundaries after the config has loaded, without editing at either
+boundary; observe stop, restart and retained state. Restore the intended
+schedule afterward.
+
+Recipe 4 - Commanded two-output sequence with delayed second output.
+This uses two isolated indicators A (DO1/index 0) and B (DO2/index 1).
+DI1 enables both. A turns ON first; B turns ON only after A has been
+commanded ON for 2 seconds. On known disable, command B OFF first, leave A
+unchanged, then command A OFF after the engine observes B commanded OFF.
+Use one ordered group for all opposing output requests. A separate
+condition-only independent rule drives the timer. This demonstrates command
+sequencing only, not machinery interlocks or proof of physical actuation.
+{
+  "event2/r001": {"en":1,"src":"input","ch":0,"op":"inactive","group":1},
+  "event2/r001.c1": {"src":"output","ch":1,"op":"active"},
+  "event2/r001.a0": {"to":"local","out":0,"on":-1,"off":-1},
+  "event2/r001.a1": {"to":"local","out":1,"on":0,"off":-1},
+  "event2/r002": {"en":1,"src":"input","ch":0,"op":"inactive","group":1},
+  "event2/r002.a0": {"to":"local","out":0,"on":0,"off":-1},
+  "event2/r002.a1": {"to":"local","out":1,"on":0,"off":-1},
+  "event2/r003": {"en":1,"src":"output","ch":0,"op":"active","group":1},
+  "event2/r003.c1": {"src":"timer","ch":0,"op":"active"},
+  "event2/r003.a0": {"to":"local","out":0,"on":1,"off":-1},
+  "event2/r003.a1": {"to":"local","out":1,"on":1,"off":-1},
+  "event2/r004": {"en":1,"src":"input","ch":0,"op":"active","group":1},
+  "event2/r004.a0": {"to":"local","out":0,"on":1,"off":-1},
+  "event2/r004.a1": {"to":"local","out":1,"on":0,"off":-1},
+  "event2/r005": {"en":1,"src":"output","ch":0,"op":"active"},
+  "event2/t00": {"rule":5,"mode":"on_delay","ms":2000},
+  "eventui/t00.name": "A ON qualification"
+}
+This demonstrates separate evaluation passes for the two OFF commands,
+assuming valid inputs and known output commands. Same-pass OFF actions do
+not establish a guaranteed ordering among OFF requests; do not rely on
+action row order. If disabling and re-enabling quickly, the second output
+may restart immediately when A remains ON and the timer is still qualified.
+If a minimum OFF time or mandatory new startup delay is required, explicitly
+model and test that requirement. On UNKNOWN, group priority can block later
+branches without forcing OFF. For actual equipment use appropriate physical
+feedback, independent interlocks, safe startup and verified timing. Do not
+infer actual motor/valve state from the commanded output.
+
+Choosing resources and validation:
+- Use db for symmetric input stability; use independent timer drivers for
+  timed active/running/done state, including one-sided delays and pulses.
+- Use variables for internal latches, operating-stage numbers and counters;
+  prefer SET level for continuously maintained state and ADD/SUB edge for
+  counting observed transitions. Keep counters separate from latch resets.
+  Assign a stage number in a selected branch only if its action budget
+  permits it; stage values describe requests, not measured equipment state.
+- Schedule restrictions are level conditions, not delayed actions. Select
+  actual permitted hours, local time, all intended days and end exclusivity.
+- A timer depending on a commanded output does not measure physical motion.
+  Conditions see snapshots; allow dependent timer, variable and output state
+  to propagate across scans. Do not promise exact physical timing.
+- During isolated hardware testing, compare VARS, TIMERS and SCHEDULES if
+  available on the board build. Test known activation, cancellation, reset,
+  hold, repeated edges, schedule boundaries, and reboot/rebuild. Do not claim
+  actual hardware or safety testing based only on a JSON review.
 
 8. COMPLETE EXAMPLES (ILLUSTRATIVE; NEVER APPLY WITHOUT MATCHING HARDWARE)
 
@@ -817,8 +1098,11 @@ for a checklist approval):
   Consider a highest-priority master inhibit rather than repeating a common
   enable condition, if doing so preserves the intended behavior.
 - Count actual primary keys rNNN, extra keys rNNN.c1..c7, and action keys
-  rNNN.a0..a3 separately. Verify 1-32 primaries for import, <=16 extras total,
-  <=7 extras and <=4 actions per branch. Count from JSON, not prose.
+  rNNN.a0..a3 separately. Verify 1-32 primaries for import, <=32 extras total
+  (<=16 on legacy firmware), <=7 extras and <=4 actions per branch, <=16 timer
+  definitions and <=8 schedule definitions. Count from JSON, not prose.
+  Validate all resource references, independent timer drivers and absence of
+  circular timer dependencies. Preserve unrelated resource names and definitions.
 - Check each key and field against section 6, including v (not val), numeric
   types, 128-character compact row limits, valid op/src pairs, group enable
   states and ELSE placement. Reject invented fields and orphan rows.
